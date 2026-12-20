@@ -1,0 +1,42 @@
+* { box-sizing: border-box }
+body { margin: 0 auto; color: #17283c; font: 10pt/1.38 Arial, "Nirmala UI", sans-serif; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; print-color-adjust: exact }
+header { border-top: 4px solid #17395d; text-align: center; padding: 3mm 0 }
+h1 { font-size: 1.8em; line-height: 1.15; margin: 1mm 0; text-transform: uppercase }
+h2 { font-size: 1.1em; letter-spacing: .12em; margin: 0; padding: 1.5mm; color: white; background: #17395d; text-align: center }
+.meta, .parties, .closing, footer { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid #8797a6; border-top: none }
+section { min-width: 0; padding: 2.4mm }
+section + section { border-left: 1px solid #8797a6 }
+label { display: block; font-size: .84em; font-weight: bold; text-transform: uppercase; letter-spacing: .07em; color: #315879 }
+strong { font-size: 1.08em }
+table { width: 100%; border-collapse: collapse; table-layout: fixed; margin-top: 3mm }
+thead { display: table-header-group }
+th, td { padding: 1.8mm 1mm; text-align: right; border: 1px solid #9aabba; vertical-align: top }
+th { background: #e9eff5; font-size: .9em }
+th:first-child, td:first-child, .lines td:nth-child(2), .lines th:nth-child(2) { text-align: left }
+tr, .item, .closing, footer, header, .parties, .meta { break-inside: avoid }
+.lines th:first-child { width: 6% }
+.lines th:nth-child(2) { width: 29% }
+.lines th:nth-child(3) { width: 14% }
+.lines th:nth-child(4) { width: 16% }
+.lines th:last-child { width: 19% }
+small { display: block; font-size: .87em }
+.pair { display: flex; justify-content: space-between; gap: 1mm; padding: .5mm 0 }
+.pair b { text-align: right }
+.total { border-top: 2px solid currentColor; margin-top: 1mm; font-size: 1.2em; font-weight: bold }
+.closing { margin-top: 3mm; border-top: 1px solid #8797a6 }
+.signature { text-align: right }
+.signature small { margin-top: 9mm }
+.note { text-align: center; margin-top: 2mm; font-size: .83em }
+.a5 { font-size: 8pt }
+.a5 section, .a5 th, .a5 td { padding: 1mm }
+.roll { color: #000; font-size: 9pt; line-height: 1.25 }
+.narrow { font-size: 8pt }
+.roll h1 { font-size: 1.25em }
+.roll h2, .roll label { background: white; color: black; padding: .6mm 0 }
+.roll header { border-top: none; padding: 1mm 0 }
+.roll .meta, .roll .parties, .roll .closing, .roll footer { display: block; border: 0; border-top: 1px dashed; margin: 0 }
+.roll section, .roll .item { border: 0; padding: 1mm 0 }
+.roll .item { border-top: 1px dashed }
+.roll .total { font-size: 1.1em }
+.roll .signature small { margin: 1mm 0 }
+@media screen { body { padding: 2mm } }

@@ -1,0 +1,15 @@
+node_modules/
+.env
+.env.*
+!.env.example
+/mysql
+/samples/*.pdf
+/BGPro_Codex_Backend_Handover.md
+*.sql
+*.sql.gz
+*.pem
+*.key
+logs/
+coverage/
+*.log
+.DS_Store

@@ -1,0 +1,20 @@
+const express = require('express');
+const cors = require('cors');
+const helmet = require('helmet');
+const routes = require('./routes');
+const apiResponse = require('./shared/responses/api.response');
+const errorMiddleware = require('./middlewares/error.middleware');
+const app = express();
+app.disable('x-powered-by');
+app.use(helmet());
+const businessOrigin = process.env.CORS_ORIGIN || 'http://localhost:8080';
+app.use(cors((req, done) => {
+    const admin = /^\/api\/v1\/admin(?:\/|$)/i.test(req.path);
+    done(null, { origin: admin ? process.env.ADMIN_CORS_ORIGIN || businessOrigin : businessOrigin });
+}));
+app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: false, limit: '1mb' }));
+app.use('/api/v1', routes);
+app.use((req, res) => apiResponse.error(res, 'Route not found', 'ROUTE_NOT_FOUND', 404));
+app.use(errorMiddleware);
+module.exports = app;
