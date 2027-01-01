@@ -44,7 +44,13 @@ function createAccessRepository(db) {
             .pluck('f.code');
     }
 
-    return { findSession, permissions, features };
+    async function activeBranch(businessId, branchId) {
+        return Boolean(await db('branches').where({
+            business_id: unsigned(businessId), id: unsigned(branchId), status: 'ACTIVE'
+        }).first('id'));
+    }
+
+    return { findSession, permissions, features, activeBranch };
 }
 
 module.exports = createAccessRepository;

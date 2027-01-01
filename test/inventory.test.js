@@ -105,6 +105,11 @@ test('stock, receipts, invoice rollback, transfer retries, concurrency and branc
     assert.equal((await post('adjustments', glass, '0.000001', { direction: 'DECREASE', reason: 'Count' })).http, 200);
     assert.equal(await stock(glass), '8.000000');
     assert.equal((await post('damage', glass, 9, { reason: 'Too much' })).http, 409);
+    await db('branches').insert({ business_id, branch_name: 'Closed', branch_code: 'CLOSED', status: 'INACTIVE' });
+    const destinations = (await owner('inventory/transfer-destinations')).data;
+    assert.equal(destinations.branchId, String(a.branch_id));
+    assert.deepEqual(destinations.items, [{ id: String(branch), branchName: 'Depot', branchCode: 'DEPOT' }]);
+    assert.equal((await staff('inventory/transfer-destinations')).http, 403);
     const transfer = destinationBranchId => post('transfers', glass, '2.75', { destinationBranchId, requestId: 'move1' });
     assert.equal((await transfer(b.branch_id)).http, 400);
     assert.equal((await transfer(a.branch_id)).http, 400);
@@ -112,6 +117,7 @@ test('stock, receipts, invoice rollback, transfer retries, concurrency and branc
     assert.equal(transfers[0].http, 200);
     assert.deepEqual(transfers[0].data, transfers[1].data);
     assert.equal(await stock(glass), '5.250000');
+    assert.equal((await owner('inventory/movements?kind=TRANSFER_OUT')).data.items[0].otherBranchName, 'Depot');
     const depot = await owner('inventory/stock?targetBranchId=' + branch + '&productId=' + glass);
     assert.equal(depot.data.items[0].quantity, '2.750000');
     assert.equal((await owner('inventory/stock?targetBranchId=' + b.branch_id)).http, 404);
@@ -148,6 +154,7 @@ test('stock, receipts, invoice rollback, transfer retries, concurrency and branc
     await db('users').where({ business_id, is_owner: true }).update({ branch_id: branch });
     assert.equal(await stock(glass), '2.750000');
     assert.equal((await owner('inventory/movements')).data.items[0].kind, 'TRANSFER_IN');
+    assert.equal((await owner('inventory/movements?kind=TRANSFER_IN')).data.items[0].otherBranchName, 'Main');
     assert.equal(await stock(frame), '0.000000');
     await db('business_features').where({ business_id }).update({ is_enabled: false });
     assert.equal((await owner('inventory/stock')).error.code, 'FEATURE_DISABLED');
@@ -155,8 +162,8 @@ test('stock, receipts, invoice rollback, transfer retries, concurrency and branc
 
 test('all inventory routes require login', async t => {
     const api = await client(t);
-    for (const path of ['stock', 'low-stock', 'movements', 'adjustments', 'damage', 'opening', 'transfers']) {
-        const method = ['stock', 'low-stock', 'movements'].includes(path) ? 'GET' : 'POST';
+    for (const path of ['stock', 'low-stock', 'transfer-destinations', 'movements', 'adjustments', 'damage', 'opening', 'transfers']) {
+        const method = ['stock', 'low-stock', 'transfer-destinations', 'movements'].includes(path) ? 'GET' : 'POST';
         assert.equal((await api(null, 'inventory/' + path, method)).http, 401);
     }
 });

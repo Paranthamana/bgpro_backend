@@ -11,6 +11,15 @@ const { startSession } = require('../src/modules/auth/auth.repository');
 
 after(() => db.destroy());
 
+test('internal barcode per SKU skips existing supplier codes without truncating numbers', async () => {
+    const allocate = require('../src/modules/products/product.barcode');
+    const used = new Set(['BGP00000001', 'BGP00000001-1']);
+    const exists = async code => used.has(code);
+    assert.equal(await allocate(1, exists), 'BGP00000001-2');
+    assert.equal(await allocate(2, exists), 'BGP00000002');
+    assert.equal(await allocate(123456789, exists), 'BGP123456789');
+});
+
 async function client(t) {
     const server = app.listen(0, '127.0.0.1');
     await once(server, 'listening');
@@ -36,7 +45,30 @@ test('catalogue rejects protected fields, invalid IDs and out-of-range decimal i
     }
     assert.throws(() => validation.details('units', { dimension: 'AREA' }, false));
     assert.throws(() => validation.query('products', { limit: '101' }));
+    assert.equal(validation.query('products', { matchName: '  Glass  ' }).matchName, 'Glass');
+    assert.throws(() => validation.query('categories', { matchName: 'Panel' }));
+    assert.throws(() => validation.query('products', { matchName: 'x'.repeat(201) }));
     assert.throws(() => validation.details('products', {}, true));
+});
+
+test('optional product details and separately priced SKU inputs', () => {
+    const base = { name: 'Panel', sellingPrice: '50', unitId: '1', categoryId: '2' };
+    const parse = extra => validation.details('products', { ...base, ...extra }, true);
+    assert.equal(parse({}).selling_price, '50');
+    const result = parse({ variant: 'Clear', size: '4 ft', variants: [
+        { variant: 'Tinted', size: '6 ft', sellingPrice: '95.75', barcode: '001' }
+    ] });
+    assert.equal(result.variants[0].selling_price, '95.75');
+    assert.equal(result.variants[0].size_label, '6 ft');
+    assert.equal(result.variants[0].barcode, '001');
+    assert.equal(parse({ photoBase64: null }).photo_base64, null);
+    for (const invalid of [{ photoBase64: 'not-an-image' }, { size: ' ' }, { variant: 'x'.repeat(61) },
+        { variants: [{ sellingPrice: '45', size: 'M' }] },
+        { size: 'L', variants: [{ size: 'M', sellingPrice: '4', businessId: '1' }] },
+        { size: 'L', variants: [{ size: 'M' }] }]) {
+        assert.throws(() => parse(invalid), { code: 'INVALID_CATALOGUE_INPUT' });
+    }
+    assert.throws(() => validation.details('products', { variants: [] }, false));
 });
 
 test('all catalogue endpoints require a session', async t => {
@@ -97,6 +129,10 @@ test('MySQL product lifecycle, pricing visibility, exact measurements and tenant
         purchasePrice: '41.1234', sellingPrice: '64.5000', minimumStock: '10.000001',
         thicknessMm: '5.125', barcode: '000123', gstPercent: '0', hsnCode: '0012' };
     const create = data => owner('products', 'POST', data);
+    assert.equal((await staff('products/barcode-preview')).http, 403);
+    assert.equal((await owner('products/barcode-preview?count=26')).http, 400);
+    assert.deepEqual((await owner('products/barcode-preview?count=2')).data.barcodes,
+        ['BGP00000001', 'BGP00000002']);
     const result = await create(glass);
     assert.equal(result.http, 201);
     const product = result.data;
@@ -108,6 +144,9 @@ test('MySQL product lifecycle, pricing visibility, exact measurements and tenant
     assert.equal(product.hsnCode, '0012');
     const path = 'products/' + product.id;
     assert.equal((await create(glass)).http, 409);
+    assert.equal((await create({ ...glass, name: '5MM CLEAR GLASS', barcode: null, sellingPrice: '100' })).error.code, 'PRODUCT_EXISTS');
+    assert.equal((await owner(path)).data.sellingPrice, '64.5000');
+    assert.equal((await owner('products?nameContains=cle')).data.items[0].id, product.id);
     assert.equal((await other(path)).http, 404);
     assert.equal((await other(path, 'PATCH', { name: 'Other' })).http, 404);
     assert.equal((await other(path + '/deactivate', 'PATCH')).http, 404);
@@ -130,6 +169,9 @@ test('MySQL product lifecycle, pricing visibility, exact measurements and tenant
         create({ name: 'Section', sellingPrice: '12.35', categoryId: category('Aluminium'), unitId: unit('RFT') })
     ]);
     assert.deepEqual(pair.map(x => x.data.productCode).sort(), ['PRD000002','PRD000003']);
+    assert.deepEqual(pair.map(x => x.data.barcode).sort(), ['BGP00000002', 'BGP00000003']);
+    assert.equal((await owner('products?matchName=handle&status=ALL')).data.items.length, 1);
+    assert.equal((await owner('products?matchName=hand')).data.items.length, 0);
     assert.deepEqual(pair.map(x => x.data.dimension), ['COUNT', 'LENGTH']);
     assert.equal((await owner('products?limit=2')).data.hasMore, true);
     assert.equal((await owner('products?q=Clear&categoryId=' + glass.categoryId)).data.items.length, 1);
@@ -153,6 +195,19 @@ test('MySQL product lifecycle, pricing visibility, exact measurements and tenant
         assert.equal((await owner(url, 'PATCH', { name: 'புதிய' })).http, 200);
         assert.equal((await owner(url)).data.name, 'புதிய');
         assert.equal((await other(url)).http, 404);
+    }
+    const preview = (await owner('products/barcode-preview?count=2')).data;
+    assert.deepEqual(preview.barcodes, ['BGP00000004', 'BGP00000005']);
+    const family = await create({ name: 'Panel', size: '4 ft', sellingPrice: 50,
+        categoryId: category('Hardware'), unitId: unit('PCS'),
+        variants: [{ size: '6 ft', sellingPrice: 60 }] });
+    assert.equal(family.http, 201);
+    const matches = (await owner('products?status=ALL&matchName=PANEL')).data.items;
+    assert.equal(matches.length, 2);
+    assert.deepEqual(matches.map(row => row.barcode).sort(), ['BGP00000004', 'BGP00000005']);
+    assert.equal((await other('products?matchName=Panel')).data.items.length, 0);
+    for (const row of matches) {
+        assert.equal((await owner('products?barcode=' + row.barcode)).data.items[0].id, row.id);
     }
     await db('business_features').where({ business_id: a.business_id }).update({ is_enabled: false });
     assert.equal((await owner('products')).error.code, 'FEATURE_DISABLED');

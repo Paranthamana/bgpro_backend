@@ -3,6 +3,9 @@ const validate = require('./report.validation');
 const service = require('./report.service');
 const csv = require('./report.csv');
 
+exports.overview = async (req, res) => response.success(res, 'Dashboard retrieved',
+    await service.overview(req.context, validate.days(req.query)));
+
 exports.read = type => async (req, res) => {
     const filters = validate.query(type, req.query);
     const data = await service.read(req.context, type, filters);

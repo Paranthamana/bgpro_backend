@@ -14,6 +14,11 @@ exports.list = async (context, resource, query) => {
     return { page, limit, hasMore: rows.length > limit, items: rows.slice(0, limit).map(present) };
 };
 
+// Advisory only. Creation assigns the final code under the business lock.
+exports.previewBarcodes = async (context, count) => ({
+    barcodes: await repository.read(context, 'products').previewBarcodes(count)
+});
+
 exports.get = async (context, resource, id) =>
     present(await repository.read(context, resource).get(id));
 
@@ -23,8 +28,22 @@ async function validateReferences(repo, categoryId, unitId) {
     }
 }
 
+function describe(values, current) {
+    if (!current && !values.variant_label && !values.size_label) return values;
+    if (current && !['name','variant_label','size_label'].some(k => Object.hasOwn(values, k))) return values;
+    const base = values.name ?? current?.baseName ?? current?.name;
+    const variant = Object.hasOwn(values, 'variant_label') ? values.variant_label : current?.variant;
+    const size = Object.hasOwn(values, 'size_label') ? values.size_label : current?.size;
+    const name = [base, variant, size].filter(Boolean).join(' · ');
+    if (name.length > 200) throw new AppError('INVALID_CATALOGUE_INPUT');
+    return { ...values, name, base_name: variant || size ? base : null };
+}
+
 exports.save = async (context, resource, id, values) => {
-    if (Object.hasOwn(values, 'purchase_price') && !context.permissions.includes('products.view_purchase_price')) {
+    const { variants = [], ...primary } = values;
+    values = primary;
+    if ([primary, ...variants].some(row => Object.hasOwn(row, 'purchase_price'))
+        && !context.permissions.includes('products.view_purchase_price')) {
         throw new AppError('PERMISSION_DENIED');
     }
     try {
@@ -36,6 +55,20 @@ exports.save = async (context, resource, id, values) => {
                     && await repo.hasStockHistory(id)) throw new AppError('STOCK_PRODUCT_LOCKED');
                 await validateReferences(repo, values.category_id ?? current.categoryId,
                     values.unit_id ?? current.unitId);
+                if (variants.length) {
+                    const family_key = require('node:crypto').randomUUID();
+                    const rows = [primary, ...variants.map(row => ({
+                        ...primary, barcode: null, variant_label: null, size_label: null, ...row
+                    }))].map(row => describe({ ...row, family_key }));
+                    if (new Set(rows.map(row => row.name.toLowerCase())).size !== rows.length) {
+                        throw new AppError('CATALOGUE_CONFLICT');
+                    }
+                    const ids = [];
+                    for (const row of rows) ids.push(await repo.create(row));
+                    const first = present(await repo.get(ids[0]));
+                    return { ...first, variantIds: ids };
+                }
+                values = describe(values, current);
             }
             if (id) await repo.update(id, values);
             else id = await repo.create(values);

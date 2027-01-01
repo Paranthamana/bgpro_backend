@@ -12,6 +12,12 @@ exports.write = (context, run) => db.transaction(async trx => {
     return run(trx);
 });
 
+exports.destinations = context => db('branches')
+    .where({ business_id: cast(context.businessId), status: 'ACTIVE' })
+    .whereNot('id', cast(context.branchId))
+    .select(asId('id', 'id'), 'branch_name as branchName', 'branch_code as branchCode')
+    .orderBy('branch_name').orderBy('id');
+
 exports.destination = (trx, context, id) => trx('branches')
     .where({ business_id: cast(context.businessId), id: cast(id), status: 'ACTIVE' }).forShare().first('id');
 
@@ -45,10 +51,13 @@ exports.stock = (context, filters, low) => {
 exports.history = (context, filters) => {
     const query = db('stock_movements as m').join('units as u', function () {
         this.on('u.business_id', 'm.business_id').andOn('u.id', 'm.unit_id');
+    }).leftJoin('branches as b', function () {
+        this.on('b.business_id', 'm.business_id').andOn('b.id', 'm.other_branch_id');
     }).where({ 'm.business_id': cast(context.businessId), 'm.branch_id': cast(context.branchId) })
         .select(asId('m.id', 'id'), asId('m.product_id', 'productId'), 'u.code as unitCode',
             'm.kind', 'm.quantity_change as quantityChange', 'm.balance_after as balanceAfter',
             'm.reference_code as reference', asId('m.other_branch_id', 'otherBranchId'),
+            'b.branch_name as otherBranchName',
             asId('m.invoice_id', 'invoiceId'), 'm.invoice_line as invoiceLine',
             asId('m.purchase_item_id', 'purchaseItemId'), 'm.reason',
             asId('m.created_by', 'createdBy'), 'm.created_at as createdAt');

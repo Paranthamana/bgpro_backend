@@ -1,4 +1,5 @@
 const db = require('../../config/database');
+const AppError = require('../../shared/errors/app.error');
 
 const cast = id => db.raw('CAST(? AS UNSIGNED)', [id]);
 const periods = { day: '%Y-%m-%d', month: '%Y-%m', year: '%Y' };
@@ -66,6 +67,62 @@ exports.dashboard = (context, filters) => db.transaction(async trx => {
         return row.documents == null ? { documents: 0, gross: '0.0000', returned: '0.0000', net: '0.0000' } : row;
     };
     return { sales: await summary(true), purchases: await summary(false) };
+});
+
+// Read all tiles and lists in the same branch snapshot as the journal.
+exports.overview = (context, days) => db.transaction(async trx => {
+    const to = await require('../accounts/account.journal').today(trx, context);
+    const offset = n => new Date(Date.parse(to) - n * 86400000).toISOString().slice(0, 10);
+    const from = offset(days - 1);
+    const filters = { from, to };
+    const allowed = (feature, ...grants) => context.features.includes(feature)
+        && grants.every(grant => context.permissions.includes(grant));
+    const business_id = cast(context.businessId);
+    const branch_id = cast(context.branchId);
+    const profile = await trx('businesses as b')
+        .join('branches as r', 'r.business_id', 'b.id').join('users as u', 'u.business_id', 'b.id')
+        .where({ 'b.id': business_id, 'r.id': branch_id, 'r.status': 'ACTIVE', 'u.id': cast(context.userId) })
+        .first('b.business_name as businessName', 'r.branch_name as branchName', 'u.full_name as userName', 'b.timezone',
+            'b.gst_enabled as gstEnabled', trx.raw('COALESCE(r.gstin, b.gstin) AS gstin'));
+    if (!profile) throw new AppError('BRANCH_ACCESS_DENIED');
+    profile.gstEnabled = Boolean(profile.gstEnabled);
+    if (!profile.gstEnabled) profile.gstin = null;
+    if (context.isOwner && allowed('MULTI_BRANCH', 'branches.view')) {
+        profile.canCreateBranch = allowed('BRANCH_CREATION', 'branches.create');
+        profile.branches = await trx('branches').where({ business_id, status: 'ACTIVE' })
+            .select(trx.raw('CAST(id AS CHAR) AS id'), 'branch_name as name', 'branch_code as code')
+            .orderBy('is_main_branch', 'desc').orderBy('branch_code');
+    }
+    const count = async table => Number((await trx(table).where({ business_id, is_active: 1 }).count('* as n').first()).n);
+    const summary = async sale => {
+        const row = await trade(trx, context, filters, sale, false).first();
+        return row.documents == null ? { documents: 0, gross: '0.0000', returned: '0.0000', net: '0.0000' } : row;
+    };
+    const length = Math.max(7, days);
+    const rows = await trade(trx, context, { from: offset(length - 1), to }, true, false)
+        .select(trx.raw('CAST(t.business_date AS CHAR) AS day')).groupBy('t.business_date');
+    const byDay = new Map(rows.map(row => [row.day, row]));
+    const trend = Array.from({ length }, (_, i) => {
+        const day = offset(length - 1 - i);
+        return byDay.get(day) || { day, documents: 0, gross: '0.0000', returned: '0.0000', net: '0.0000' };
+    });
+    const invoices = entries(trx, context, filters).join('sales_invoices as s', function () {
+        this.on('s.business_id', 'e.business_id').andOn('s.branch_id', 'e.branch_id')
+            .andOn(trx.raw("e.event_key = CONCAT('sale:', s.id)"));
+    }).where('e.line_no', 1).select(trx.raw('CAST(s.id AS CHAR) AS id, CAST(e.business_date AS CHAR) AS day'),
+        's.invoice_number as number', 's.total', 's.returned_amount as returned', 's.payment_status as status',
+        's.balance').orderBy('e.id', 'desc').limit(6);
+    if (allowed('CUSTOMERS', 'customers.view')) invoices.select(trx.raw("s.document->>'$.billTo.name' AS customer"));
+    const data = { ...profile, branchId: context.branchId, from, to, days, sales: await summary(true),
+        trend, recent: await invoices };
+    if (allowed('PRODUCT_MASTER', 'products.view')) data.products = await count('products');
+    if (allowed('CUSTOMERS', 'customers.view')) data.customers = await count('customers');
+    if (allowed('PURCHASE', 'purchases.view', 'products.view_purchase_price')) data.purchases = await summary(false);
+    if (allowed('ACCOUNTS', 'accounts.view', 'expenses.view')) {
+        const row = await entries(trx, context, filters).first(change(trx, 'EXPENSES', 1, 'expenses'));
+        data.expenses = row.expenses || '0.0000';
+    }
+    return data;
 });
 
 function change(trx, account, sign, alias) {

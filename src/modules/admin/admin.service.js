@@ -1,6 +1,7 @@
 const repository = require('./admin.repository');
 const subscriptions = require('../subscriptions/subscription.service');
 const { glassTrialFeatures } = require('../business/signup.policy');
+const supportedFeatures = new Set([...glassTrialFeatures, 'BRANCH_CREATION']);
 const AppError = require('../../shared/errors/app.error');
 
 function required(row) {
@@ -42,7 +43,7 @@ exports.feature = (adminId, id, { code, enabled }) => repository.change(adminId,
     async (business, tx) => {
         const feature = required(await tx.feature(code));
         if (enabled && (!feature.available || business.businessType !== 'GLASS_HARDWARE'
-            || !glassTrialFeatures.includes(code))) throw new AppError('FEATURE_DISABLED');
+            || !supportedFeatures.has(code))) throw new AppError('FEATURE_DISABLED');
         const before = await tx.entitlement(feature.id);
         await tx.setFeature(feature.id, enabled);
         return { result: { code, enabled }, details: { code, before: !!before?.enabled, after: enabled } };

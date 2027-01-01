@@ -1,5 +1,7 @@
 const db = require('../../config/database');
+const AppError = require('../../shared/errors/app.error');
 const defaults = require('./product.defaults');
+const allocateBarcode = require('./product.barcode');
 const cast = value => db.raw('CAST(? AS UNSIGNED)', [value]);
 
 exports.createDefaults = async (trx, business_id) => {
@@ -12,12 +14,21 @@ exports.createDefaults = async (trx, business_id) => {
 function scoped(connection, context, resource) {
     const business_id = cast(context.businessId);
     const table = name => connection(name).where({ business_id });
-    const select = () => {
+    async function nextBarcode(number) {
+        return allocateBarcode(number, code => table('products').where('barcode', code).first('id'));
+    }
+    async function nextNumber() {
+        const { last } = await table('products').max('product_number as last').first();
+        return Number(last || 0) + 1;
+    }
+    const select = (photos = true) => {
         const query = connection(resource + ' as m').where('m.business_id', business_id)
             .select(connection.raw('CAST(m.id AS CHAR) AS id'), 'm.name', 'm.is_active as active',
                 'm.created_at as createdAt', 'm.updated_at as updatedAt');
         if (resource === 'categories') return query.select('m.description');
         if (resource === 'units') return query.select('m.code', 'm.dimension');
+        query.select('m.base_name as baseName', 'm.variant_label as variant', 'm.size_label as size', 'm.family_key as familyKey');
+        if (photos) query.select('m.photo_base64 as photoBase64');
         if (context.permissions.includes('products.view_purchase_price')) {
             query.select('m.purchase_price as purchasePrice');
         }
@@ -32,10 +43,20 @@ function scoped(connection, context, resource) {
             connection.raw('CAST(m.unit_id AS CHAR) AS unitId'), 'u.code as unitCode', 'u.dimension');
     };
     return {
+        async previewBarcodes(count) {
+            const first = await nextNumber();
+            return Promise.all(Array.from({ length: count }, (_, i) => nextBarcode(first + i)));
+        },
+        sameProduct: name => table('products').whereRaw('LOWER(TRIM(name)) = LOWER(TRIM(?))', [name]).first('id'),
         get: id => select().where('m.id', cast(id)).first(),
-        list({ status, page, limit, q, barcode, categoryId }) {
-            const query = select();
+        list({ status, page, limit, q, barcode, matchName, nameContains, categoryId, photos = false }) {
+            const query = select(photos);
             if (status !== 'ALL') query.where('m.is_active', status === 'ACTIVE');
+            if (nameContains) query.whereRaw('LOCATE(LOWER(?), LOWER(m.name)) > 0', [nameContains])
+                .orderByRaw('LOWER(m.name) = LOWER(?) DESC', [nameContains]);
+            if (matchName) query.where(group => group
+                .whereRaw('LOWER(m.name) = LOWER(?)', [matchName])
+                .orWhereRaw('LOWER(m.base_name) = LOWER(?)', [matchName]));
             if (barcode) query.where('m.barcode', barcode);
             if (categoryId) query.where('m.category_id', cast(categoryId));
             if (q) query.where(group => {
@@ -53,8 +74,9 @@ function scoped(connection, context, resource) {
         async create(values) {
             const data = { ...values, business_id };
             if (resource === 'products') {
-                const { last } = await table('products').max('product_number as last').first();
-                data.product_number = Number(last || 0) + 1;
+                if (await this.sameProduct(data.name)) throw new AppError('PRODUCT_EXISTS');
+                data.product_number = await nextNumber();
+                if (!data.barcode) data.barcode = await nextBarcode(data.product_number);
             }
             await connection(resource).insert(data);
             const [rows] = await connection.raw('SELECT CAST(LAST_INSERT_ID() AS CHAR) AS id');

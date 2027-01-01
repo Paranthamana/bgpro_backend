@@ -16,6 +16,9 @@ for (const [resource, label] of [['categories', 'Category'], ['units', 'Unit'], 
         next();
     });
     routes.get('/', permission(resource + '.view'), handlers.list);
+    if (resource === 'products') {
+        routes.get('/barcode-preview', permission('products.create'), handlers.barcodePreview);
+    }
     routes.get('/:id', permission(resource + '.view'), handlers.get);
     routes.post('/', permission(resource + '.create'), handlers.create);
     routes.patch('/:id', permission(resource + '.update'), handlers.update);

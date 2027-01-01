@@ -5,7 +5,7 @@ const branch = require('../../middlewares/branch.middleware');
 const subscription = require('../../middlewares/subscription.middleware');
 const feature = require('../../middlewares/feature.middleware');
 const grant = require('../../middlewares/permission.middleware');
-const { read } = require('./report.controller');
+const { read, overview } = require('./report.controller');
 
 router.use(authenticate, tenant, branch, subscription, feature('REPORTS'), (req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -17,6 +17,7 @@ const accounts = [feature('ACCOUNTS'), grant('accounts.view')];
 const stock = [feature('INVENTORY'), grant('inventory.view')];
 router.get('/sales', ...sales, read('sales'));
 router.use(grant('reports.view'));
+router.get('/overview', feature('DASHBOARD'), grant('dashboard.view'), ...sales, overview);
 router.get('/employees', ...sales, grant('employees.view'), read('employees'));
 router.get('/purchases', ...purchases, read('purchases'));
 router.get('/dashboard', feature('DASHBOARD'), grant('dashboard.view'), ...sales, ...purchases, read('dashboard'));

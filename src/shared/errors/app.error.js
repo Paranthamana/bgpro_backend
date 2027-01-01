@@ -44,6 +44,7 @@ const errors = {
     INVALID_CATALOGUE_INPUT: [400, 'Invalid catalogue fields or filters'],
     CATALOGUE_NOT_FOUND: [404, 'Catalogue record not found'],
     INVALID_PRODUCT_REFERENCE: [400, 'Select an active category and unit for this business'],
+    PRODUCT_EXISTS: [409, 'Product already exists. Use a different name, variant or size.'],
     CATALOGUE_CONFLICT: [409, 'Duplicate category name, unit name or code, or product barcode'],
     CATALOGUE_IN_USE: [409, 'Active products still use this category or unit'],
     INVALID_EMPLOYEE: [400, 'Invalid employee details'],

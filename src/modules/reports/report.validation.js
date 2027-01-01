@@ -2,6 +2,11 @@ const AppError = require('../../shared/errors/app.error');
 const accounts = require('../accounts/account.validation');
 const invalid = () => { throw new AppError('INVALID_REPORT_INPUT'); };
 
+exports.days = ({ days = '1', ...extra }) => {
+    if (Object.keys(extra).length || !['1', '7', '30'].includes(days)) invalid();
+    return Number(days);
+};
+
 exports.query = (type, query) => {
     const allowed = ['format'];
     if (!['dashboard', 'profit-loss'].includes(type)) allowed.push('page', 'limit');

@@ -9,6 +9,8 @@ const rows = [
     { code: 'ACCOUNTS', name: 'Accounts', is_active: true },
     { code: 'REPORTS', name: 'Reports', is_active: true },
     { code: 'EMPLOYEES', name: 'Employee management', is_active: true },
+    // Available to administrators, but not granted by the signup policy.
+    { code: 'BRANCH_CREATION', name: 'Add branch', is_active: true },
     { code: 'MULTI_BRANCH', name: 'Multiple branches', is_active: true },
     { code: 'GST_BILLING', name: 'GST billing', is_active: true },
     { code: 'NON_GST_BILLING', name: 'Non-GST billing', is_active: true },

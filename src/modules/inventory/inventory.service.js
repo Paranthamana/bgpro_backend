@@ -21,6 +21,10 @@ function balance(current, change) {
     return next;
 }
 
+exports.destinations = async context => ({
+    branchId: context.branchId, items: await repo.destinations(context)
+});
+
 exports.list = async (context, filters, mode) => {
     const { page, limit } = filters;
     if (filters.targetBranchId && filters.targetBranchId !== context.branchId) {

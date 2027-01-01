@@ -88,6 +88,16 @@ test('MySQL branch lifecycle, role checks, tenant and employee isolation', {
     const create = (token, branchCode) => api(token, 'POST', '', { branchCode, branchName: ' New shop ' });
     const update = (token, id, body) => api(token, 'PATCH', '/' + id, body);
     const change = (id, action) => api(a.owner, 'PATCH', '/' + id + '/' + action);
+    const access = token => api(token, 'GET', '?withAccess=1');
+    assert.equal((await access(a.owner)).data.canCreate, false);
+    assert.equal((await create(a.owner, 'east')).error.code, 'FEATURE_DISABLED');
+    const creation = await db('features').where({ code: 'BRANCH_CREATION' }).first();
+    const enable = business_id => db('business_features').insert({ business_id, feature_id: creation.id, is_enabled: true });
+    await enable(a.business_id);
+    assert.equal((await access(a.owner)).data.canCreate, true);
+    assert.equal((await access(a.staff)).data.canCreate, false);
+    assert.equal((await create(b.owner, 'east')).error.code, 'FEATURE_DISABLED');
+    await enable(b.business_id);
     const pair = await Promise.all([create(a.owner, 'east'), create(a.owner, 'EAST')]);
     assert.deepEqual(pair.map(x => x.http).sort(), [201, 409]);
     const east = pair.find(x => x.http === 201).data;

@@ -34,6 +34,24 @@ test('trusted IDs stay exact, client claims are ignored and access is immutable'
     assert.throws(() => context.permissions.push('billing.cancel'));
 });
 
+test('only authorized owners can select an active branch in their business for one request', async () => {
+    const owner = {
+        ...repo(), features: async () => ['MULTI_BRANCH'], permissions: async () => ['branches.view'],
+        activeBranch: async (business, branch) => business === session.businessId && branch === '8'
+    };
+    assert.equal((await resolve(owner, identity, '8')).branchId, '8');
+    assert.equal((await resolve(owner, identity)).branchId, '7');
+    for (const value of ['9', '0', '8, 7', '-8', '18446744073709551616', '08']) {
+        await assert.rejects(resolve(owner, identity, value), { code: 'BRANCH_ACCESS_DENIED' });
+    }
+    for (const changes of [
+        { findSession: repo({ isOwner: 0 }).findSession },
+        { permissions: async () => [] }, { features: async () => [] }
+    ]) {
+        await assert.rejects(resolve({ ...owner, ...changes }, identity, '8'), { code: 'BRANCH_ACCESS_DENIED' });
+    }
+});
+
 test('reject invalid identity, inactive users, businesses, types and branches', async () => {
     for (const userId of [null, 0, -1, {}, '1e1', '18446744073709551616', Number.MAX_SAFE_INTEGER + 1]) {
         await assert.rejects(resolve(repo(), { ...identity, userId }), { code: 'INVALID_SESSION' });
@@ -85,6 +103,7 @@ test('HTTP guards reject spoofing and require branch, readiness, entitlement and
         ['/branches/7', 'TENANT_ACCESS_DENIED', {}, { 'x-business-id': '3' }],
         ['/unready', 'FEATURE_DISABLED'],
         ['/billing', null],
+        ['/billing', 'BRANCH_ACCESS_DENIED', {}, { 'x-branch-id': '8' }],
         ['/unentitled', 'FEATURE_DISABLED'],
         ['/owner', 'PERMISSION_DENIED'],
         ['/branches/7', null]

@@ -7,7 +7,7 @@ const db = require('../config/database');
 // No HTTP field populates this value.
 function createTenantMiddleware(repository) {
     return async function requireTenant(req, res, next) {
-        const context = await resolveAccess(repository, res.locals.verifiedIdentity);
+        const context = await resolveAccess(repository, res.locals.verifiedIdentity, req.headers['x-branch-id']);
         attachContext(req, context);
         next();
     };

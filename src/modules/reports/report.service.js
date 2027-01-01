@@ -4,6 +4,8 @@ const accounts = require('../accounts/account.service');
 const inventory = require('../inventory/inventory.service');
 const { scaled, fixed } = require('../accounts/account.money');
 
+exports.overview = (context, days) => repo.overview(context, days);
+
 exports.read = async (context, type, filters) => {
     const can = code => context.permissions.includes(code);
     const own = !can('reports.view');

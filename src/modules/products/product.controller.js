@@ -7,6 +7,10 @@ module.exports = (resource, label) => ({
         const data = await service.list(req.context, resource, validate.query(resource, req.query));
         return response.success(res, label + ' list retrieved', data);
     },
+    async barcodePreview(req, res) {
+        const data = await service.previewBarcodes(req.context, validate.previewCount(req.query.count));
+        return response.success(res, 'Barcode preview', data);
+    },
     async get(req, res) {
         const data = await service.get(req.context, resource, validate.id(req.params.id));
         return response.success(res, label + ' retrieved', data);

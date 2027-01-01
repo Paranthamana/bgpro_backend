@@ -35,6 +35,9 @@ exports.get = async (context, id) => {
     return present(await repository.get(context, id));
 };
 
+exports.canCreate = context => context.isOwner && context.features.includes('MULTI_BRANCH')
+    && context.features.includes('BRANCH_CREATION') && context.permissions.includes('branches.create');
+
 exports.create = (context, { values }) => {
     ownerOnly(context);
     return write(repository.create(context, values));

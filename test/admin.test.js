@@ -102,6 +102,12 @@ test('isolated MySQL administration, audited changes, retry safety and token iso
     assert.equal((await call(feature + 'OFFLINE_SYNC', 'PUT', { enabled: true })).http, 403);
     assert.equal((await call(feature + 'MULTI_BRANCH', 'PUT', { enabled: true })).http, 200);
     assert.ok((await api(businessToken, 'auth/me')).data.features.includes('MULTI_BRANCH'));
+    const hasCreation = async () => (await api(businessToken, 'auth/me')).data.features.includes('BRANCH_CREATION');
+    assert.equal(await hasCreation(), false);
+    for (const enabled of [true, false]) {
+        assert.equal((await call(feature + 'BRANCH_CREATION', 'PUT', { enabled })).http, 200);
+        assert.equal(await hasCreation(), enabled);
+    }
     assert.equal((await call(feature + 'MULTI_BRANCH', 'PUT', { enabled: false })).http, 200);
     assert.ok(!(await api(businessToken, 'auth/me')).data.features.includes('MULTI_BRANCH'));
     const values = { name: 'Fixture', code: 'TEST', billingCycle: 'MONTHLY', price: '1.2500',

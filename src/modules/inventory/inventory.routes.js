@@ -18,6 +18,7 @@ router.get('/movements', controller.list('history'));
 router.post('/opening', permission('inventory.adjust'), controller.record('OPENING'));
 router.post('/adjustments', permission('inventory.adjust'), controller.record('ADJUST'));
 router.post('/damage', permission('inventory.adjust'), controller.record('DAMAGE'));
+router.get('/transfer-destinations', feature('MULTI_BRANCH'), permission('inventory.transfer'), controller.destinations);
 router.post('/transfers', feature('MULTI_BRANCH'), permission('inventory.transfer'), controller.record('TRANSFER_OUT'));
 
 module.exports = router;

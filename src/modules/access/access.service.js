@@ -10,7 +10,7 @@ function id(value) {
     return value;
 }
 
-module.exports = async function resolveAccess(repository, identity) {
+module.exports = async function resolveAccess(repository, identity, requestedBranch) {
     if (!identity) throw new AppError('AUTHENTICATION_REQUIRED');
     const sessionId = id(identity.sessionId);
     const userId = id(identity.userId);
@@ -21,11 +21,22 @@ module.exports = async function resolveAccess(repository, identity) {
         throw new AppError('BUSINESS_INACTIVE');
     }
     const businessId = id(session.businessId);
-    const branchId = session.branchId === null ? null : id(session.branchId);
+    let branchId = session.branchId === null ? null : id(session.branchId);
     if (branchId && session.branchStatus !== 'ACTIVE') throw new AppError('BRANCH_ACCESS_DENIED');
 
     const permissions = await repository.permissions(businessId, userId);
     const features = await repository.features(businessId);
+    // A branch selection applies to this request only. Never change the user's assignment.
+    if (requestedBranch !== undefined && requestedBranch !== branchId) {
+        if (!branchId || session.isOwner !== 1 || !features.includes('MULTI_BRANCH')
+            || !permissions.includes('branches.view') || typeof requestedBranch !== 'string'
+            || !/^[1-9][0-9]{0,19}$/.test(requestedBranch)
+            || BigInt(requestedBranch) > 18446744073709551615n
+            || !await repository.activeBranch(businessId, requestedBranch)) {
+            throw new AppError('BRANCH_ACCESS_DENIED');
+        }
+        branchId = requestedBranch;
+    }
     return Object.freeze({
         sessionId, userId, businessId, branchId,
         businessTypeCode: session.businessTypeCode,
